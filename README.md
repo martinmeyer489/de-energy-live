@@ -89,7 +89,8 @@ installed capacity per source (`?bundesland=BY|Bayern` optional) ·
 geolocated markers for one unit layer (battery, storage, solar,
 solar-park, onshore, offshore, coal, gas, biomass, hydro, nuclear;
 `?markers=` caps markers, default 2000 — only coords inside a
-Germany bbox count as located; the rest live in the state totals) ·
+Germany bbox count as located; the rest live in the state totals;
+`&min_mw=` keeps only units ≥ N MW, in markers and state totals) ·
 `/geo/states` GeoJSON ·
 `/chart.png` · `/healthz`.
 

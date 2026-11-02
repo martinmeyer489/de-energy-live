@@ -449,10 +449,12 @@
   // floor is 7px so even the smallest marker's icon glyph stays legible
   const mRadius=(mw)=>Math.max(7,Math.min(17,4+Math.sqrt(Math.max(0.001,mw))*1.1));
 
-  function fetchMastr(slug,markers){
-    const key=slug+":"+markers;
+  const minMW=()=>{const v=parseFloat($("minMW").value);return v>0?v:0;};
+  function fetchMastr(slug,markers,mm){
+    if(mm==null)mm=minMW();
+    const key=`${slug}:${markers}:${mm}`;
     if(S.mastr[key])return Promise.resolve(S.mastr[key].data);
-    return fetchJ(`/api/mastr/map?type=${slug}&markers=${markers}`).then(d=>{
+    return fetchJ(`/api/mastr/map?type=${slug}&markers=${markers}&min_mw=${mm}`).then(d=>{
       S.mastr[key]={data:d};return d;
     });
   }
@@ -488,7 +490,7 @@
     }).bindPopup(unitPopup(u,label,slug))));
   }
   function mastrToggle(slug,label,cb){
-    const key=slug+":4000", rec=S.mastr[key];
+    const mm=minMW(), key=`${slug}:4000:${mm}`, rec=S.mastr[key];
     if(!cb.checked){
       if(rec&&rec.group){map.removeLayer(rec.group);}
       S.mastrOrder=S.mastrOrder.filter(s=>s!==slug);return;
@@ -496,10 +498,10 @@
     if(rec&&rec.group){rec.group.addTo(map);}
     else{
       cb.closest("label").classList.add("disabled");
-      fetchMastr(slug,4000).then(d=>{
+      fetchMastr(slug,4000,mm).then(d=>{
         const r=S.mastr[key];
         r.group=buildUnitLayer(slug,label,d.markers);
-        if(cb.checked)r.group.addTo(map);
+        if(cb.checked&&mm===minMW())r.group.addTo(map);
         const st=cb.closest("label").querySelector(".mstat");
         if(st)st.textContent=`top ${d.markers.length.toLocaleString("en")}`+
           (d.with_coords>d.markers.length?` of ${d.with_coords.toLocaleString("en")}`:"")+
@@ -511,12 +513,14 @@
     syncAggType();
   }
 
+  const slugLabel={};
   function buildMastrUI(layerList){
     const box=$("mastrBox");box.innerHTML="";
     const sel=$("aggType");sel.innerHTML="";
     // batteries on by default; the rest are opt-in (solar has millions of units)
     const DEFAULT_ON=new Set(["battery"]);
     layerList.forEach(({slug,label})=>{
+      slugLabel[slug]=label;
       const opt=document.createElement("option");opt.value=slug;
       opt.textContent=mEmoji(slug)+" "+label;sel.appendChild(opt);
       const lb=document.createElement("label");
@@ -567,6 +571,51 @@
     if(last)$("aggType").value=last;
     if($("lyrStates").checked)rebuildStates();
   }
+
+  /* ---------- min-size filter ---------- */
+  $("minMW").addEventListener("change",()=>{
+    // drop marker groups rendered under the old threshold; checked
+    // layers re-fetch (each threshold is cached under its own key)
+    Object.values(S.mastr).forEach(r=>{if(r.group){map.removeLayer(r.group);r.group=null;}});
+    document.querySelectorAll('#mastrBox input[data-slug]:checked')
+      .forEach(cb=>mastrToggle(cb.dataset.slug,slugLabel[cb.dataset.slug]||cb.dataset.slug,cb));
+    rebuildStates();
+    renderSvd();
+  });
+
+  /* ---------- storage vs demand ----------
+   * Live grid load (energy-charts) vs registered storage discharge power
+   * (MaStR). MaStR registers MW, not MWh — so the bar answers "what share
+   * of current consumption could all storage cover at full output". */
+  function renderSvd(){
+    const box=$("svd");if(!box)return;
+    const mm=minMW();
+    Promise.all([fetchJ("/api/data"),
+                 fetchMastr("battery",0,0),
+                 fetchMastr("storage",0,0),
+                 mm>0?fetchMastr("battery",0,mm):Promise.resolve(null)])
+      .then(([snap,bat,sto,fb])=>{
+        const load=snap&&snap.load_mw,bMW=bat.total_mw||0,sMW=sto.total_mw||0;
+        const head='<div class="svd-h">Storage vs demand</div>';
+        if(load==null){box.innerHTML=head+'<div class="dim">live load unavailable</div>';return;}
+        const shB=bMW/load*100,shS=sMW/load*100;
+        const wB=Math.min(100,shB),wO=Math.min(Math.max(0,100-wB),Math.max(0,shS-shB));
+        const fRow=fb?`<div class="svd-r"><span>🔋 batteries ≥ ${mm} MW</span>`+
+          `<b>${fmtMW(fb.total_mw||0)} · ${((fb.total_mw||0)/load*100).toFixed(1)}%</b></div>`:"";
+        box.innerHTML=`${head}
+          <div class="svd-bar" title="storage capacity as share of current load">
+            <i style="width:${wB}%"></i><em style="left:${wB}%;width:${wO}%"></em></div>
+          <div class="svd-r"><span>⚡ grid load now</span><b>${fmtMW(load)}</b></div>
+          <div class="svd-r"><span>🔋 batteries</span><b>${fmtMW(bMW)} · ${shB.toFixed(1)}%</b></div>
+          ${fRow}
+          <div class="svd-r"><span>📦 all storage</span><b>${fmtMW(sMW)} · ${shS.toFixed(1)}%</b></div>
+          <div class="svd-note">registered discharge power vs current load —
+            MaStR lists power (MW), not energy (MWh)</div>`;
+      })
+      .catch(()=>{box.innerHTML='<div class="svd-h">Storage vs demand</div><div class="dim">unavailable</div>';});
+  }
+  renderSvd();
+  setInterval(renderSvd,60000);
 
   /* ---------- legend ---------- */
   function renderLegend(){

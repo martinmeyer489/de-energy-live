@@ -45,6 +45,20 @@ label.agg select{margin-left:auto;background:#16223c;color:var(--fg);
        width:17px;height:17px;border-radius:5px;font-size:10.5px;line-height:1;
        flex:0 0 auto}
 
+/* storage vs demand */
+.svd{margin-top:8px;padding-top:8px;border-top:1px dashed var(--edge)}
+.svd-h{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+       color:var(--mut);margin-bottom:5px}
+.svd-bar{position:relative;height:8px;border-radius:4px;background:#22303c;
+         overflow:hidden;margin-bottom:6px}
+.svd-bar i,.svd-bar em{position:absolute;top:0;bottom:0;display:block}
+.svd-bar i{left:0;background:#4dd0a6}
+.svd-bar em{background:#5aa0e0}
+.svd-r{display:flex;justify-content:space-between;gap:8px;font-size:11px;
+       color:var(--mut);padding:1px 0}
+.svd-r b{color:var(--fg);font-weight:600;white-space:nowrap}
+.svd-note{color:var(--mut);font-size:9.5px;margin-top:5px;line-height:1.35}
+
 /* time row */
 .trow{display:flex;align-items:center;gap:8px}
 #play{width:26px;height:24px;flex:0 0 auto;border:1px solid var(--edge);

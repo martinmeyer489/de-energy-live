@@ -7,7 +7,8 @@ Pure stdlib (http.server). Serves:
   /api/mastr/capacity   installed capacity per source (In Betrieb)
   /api/mastr/batteries  paginated battery-storage units
   /api/mastr/map?type=X per-Bundesland aggregation + geolocated
-               markers for one unit layer (batteries, solar, wind, ...)
+               markers for one unit layer (batteries, solar, wind, ...);
+               &min_mw=N keeps only units ≥ N MW (markers and totals)
   /geo/states  Bundesländer GeoJSON used by the map
   /chart.png   stacked generation vs load chart (matplotlib, if installed)
   /healthz     liveness probe
@@ -363,14 +364,23 @@ def mastr_map(params: dict, conn=None) -> dict:
         except ValueError:
             n_mark = MARKER_CAP
         n_mark = max(0, min(n_mark, 5000))
+        try:
+            min_mw = float(_one(params, "min_mw", "0") or 0)
+        except ValueError:
+            min_mw = 0.0
+        min_mw = max(0.0, min(min_mw, 10000.0))
         cond = where + ("" if any_status else " AND status='In Betrieb'")
+        args: list = []
+        if min_mw > 0:
+            cond += " AND netto_mw>=?"
+            args.append(min_mw)
 
         c = conn or mastr.open_db()
         states, other = [], []
         for r in c.execute(
                 f"SELECT bundesland bl, COUNT(*) c, SUM(netto_mw) s,"
                 f" SUM({XY_OK}) ok FROM units WHERE {cond}"
-                f" GROUP BY bundesland"):
+                f" GROUP BY bundesland", args):
             entry = {"name": r["bl"] or "(unknown)", "units": r["c"],
                      "mw": round(r["s"] or 0, 1), "with_coords": r["ok"] or 0}
             (states if r["bl"] in BL_NAMES.values() else other).append(entry)
@@ -383,7 +393,7 @@ def mastr_map(params: dict, conn=None) -> dict:
         } for r in c.execute(
             f"SELECT mastr_nr, name, plant, subtype, netto_mw, lon, lat,"
             f" plz, ort FROM units WHERE {cond} AND {XY_OK}"
-            f" ORDER BY netto_mw DESC LIMIT ?", (n_mark,))]
+            f" ORDER BY netto_mw DESC LIMIT ?", (*args, n_mark))]
         if conn is None:
             c.close()
         total = sum(s["units"] for s in states) + sum(o["units"] for o in other)
@@ -394,6 +404,7 @@ def mastr_map(params: dict, conn=None) -> dict:
             "type": slug,
             "label": label,
             "any_status": any_status,
+            "min_mw": min_mw,
             "total_units": total,
             "total_mw": round(sum(s["mw"] for s in states)
                               + sum(o["mw"] for o in other), 1),

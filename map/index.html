@@ -49,6 +49,17 @@
     <label class="agg"><input type="checkbox" id="lyrStates"> State totals
       <select id="aggType"></select>
     </label>
+    <label class="agg">Min. unit size
+      <select id="minMW">
+        <option value="0">all</option>
+        <option value="1">≥ 1 MW</option>
+        <option value="10">≥ 10 MW</option>
+        <option value="20">≥ 20 MW</option>
+        <option value="50">≥ 50 MW</option>
+        <option value="100">≥ 100 MW</option>
+      </select>
+    </label>
+    <div id="svd" class="svd"><div class="dim">loading…</div></div>
   </div>
 </aside>
 
@@ -63,6 +74,6 @@
 <div id="err" class="hidden"></div>
 
 <script src="/map/vendor/leaflet.js"></script>
-<script src="/map/app.js?v=3"></script><!-- bump ?v= on each app.js change: Cloudflare edge-caches js/css 4h -->
+<script src="/map/app.js?v=4"></script><!-- bump ?v= on each app.js change: Cloudflare edge-caches js/css 4h -->
 </body>
 </html>

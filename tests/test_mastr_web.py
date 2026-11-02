@@ -138,6 +138,25 @@ class TestMastrWeb(unittest.TestCase):
         self.assertEqual(d["total_units"], 1)  # Stillgelegt included
         self.assertEqual(d["markers"][0]["mastr_nr"], "K1")
 
+    def test_map_min_mw(self):
+        d = web.mastr_map({"type": ["battery"], "min_mw": ["10"]},
+                          conn=self.conn)
+        self.assertEqual(d["min_mw"], 10.0)
+        self.assertEqual(d["total_units"], 1)  # S2 (0.01 MW) filtered out
+        self.assertEqual([m["mastr_nr"] for m in d["markers"]], ["S1"])
+        by_name = {s["name"]: s for s in d["states"]}
+        self.assertNotIn("Berlin", by_name)
+        self.assertAlmostEqual(by_name["Nordrhein-Westfalen"]["mw"], 140.0)
+        # unfiltered still returns everything
+        d = web.mastr_map({"type": ["battery"], "min_mw": ["0"]},
+                          conn=self.conn)
+        self.assertEqual(d["total_units"], 2)
+        # garbage input falls back to no filter
+        d = web.mastr_map({"type": ["battery"], "min_mw": ["abc"]},
+                          conn=self.conn)
+        self.assertEqual(d["min_mw"], 0.0)
+        self.assertEqual(d["total_units"], 2)
+
     def test_map_unknown_type(self):
         d = web.mastr_map({"type": ["bogus"]}, conn=self.conn)
         self.assertIn("error", d)
