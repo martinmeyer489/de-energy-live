@@ -3,62 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Energy Map — one map, all layers</title>
+<title>DE Energy Live — Interactive European &amp; German Grid Map</title>
+<meta name="description" content="Real-time European day-ahead electricity prices, carbon intensity, cross-border flows, and Germany's MaStR power plant &amp; battery registry.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 <link rel="stylesheet" href="/map/vendor/leaflet.css">
-<link rel="stylesheet" href="/map/style.css">
+<link rel="stylesheet" href="/map/style.css?v=6">
 </head>
 <body>
 <header>
-  <div class="brand"><span class="bolt">⚡</span><span class="txt">Energy Map</span></div>
+  <button id="ctlToggle" class="icon-btn" type="button" aria-label="Toggle layers panel" aria-expanded="true" title="Toggle layers">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+    <span class="btn-lbl">Layers</span>
+  </button>
+
+  <div class="brand">
+    <span class="bolt" aria-hidden="true">⚡</span>
+    <span class="txt">DE Energy Live</span>
+    <span class="live-pill"><span class="pulse"></span>LIVE</span>
+  </div>
+
+  <div id="kpiStrip" class="kpi-strip" aria-label="Germany live grid metrics">
+    <span class="kpi-skeleton">Loading DE grid…</span>
+  </div>
+
   <span id="clock" class="clock">loading…</span>
+
   <nav class="ext">
-    <a href="/price/">Prices ↗</a>
+    <a class="nav-pill" href="/price/">Prices &amp; TSOs <span aria-hidden="true">↗</span></a>
+    <a class="nav-icon" href="https://github.com/martinmeyer489/de-energy-live" target="_blank" rel="noopener" title="View on GitHub" aria-label="GitHub repository">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.03 11.03 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.07.79 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+    </a>
   </nav>
 </header>
 
 <div id="map"></div>
 
-<aside id="ctl">
+<aside id="ctl" aria-label="Map layers and controls">
+  <div class="ctl-top">
+    <span class="ctl-title">Map Layers</span>
+    <button id="ctlClose" class="ctl-close" type="button" aria-label="Collapse panel">×</button>
+  </div>
+
   <div class="sec">
     <div class="sec-h">Zone layer</div>
-    <label><input type="radio" name="mode" value="price" checked> Day-ahead price <span class="hint">EU · 72h</span></label>
-    <label><input type="radio" name="mode" value="wcarbon"> Carbon intensity <span class="hint">world</span></label>
-    <label><input type="radio" name="mode" value="wrenew"> Renewable share <span class="hint">world</span></label>
-    <label><input type="radio" name="mode" value="wprice"> Electricity price <span class="hint">world</span></label>
-    <label><input type="radio" name="mode" value="none"> None</label>
+    <div class="mode-list">
+      <label class="mode-opt"><input type="radio" name="mode" value="price" checked><span class="dot"></span><span class="lbl">Day-ahead price</span><span class="hint">EU · 72h</span></label>
+      <label class="mode-opt"><input type="radio" name="mode" value="wcarbon"><span class="dot"></span><span class="lbl">Carbon intensity</span><span class="hint">world</span></label>
+      <label class="mode-opt"><input type="radio" name="mode" value="wrenew"><span class="dot"></span><span class="lbl">Renewable share</span><span class="hint">world</span></label>
+      <label class="mode-opt"><input type="radio" name="mode" value="wprice"><span class="dot"></span><span class="lbl">Electricity price</span><span class="hint">world</span></label>
+      <label class="mode-opt"><input type="radio" name="mode" value="none"><span class="dot"></span><span class="lbl">Basemap only</span></label>
+    </div>
   </div>
 
   <div class="sec" id="timeSec">
-    <div class="sec-h">Time</div>
+    <div class="sec-h-row">
+      <div class="sec-h">Timeline</div>
+      <button id="nowBtn" class="now-btn" type="button" title="Jump to current time">Now</button>
+    </div>
     <div class="trow">
-      <button id="play" title="play">▶</button>
-      <input id="slider" type="range" min="0" max="0" value="0">
+      <button id="play" type="button" title="Play / Pause" aria-label="Play or pause timeline">▶</button>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="Timeline scrubber">
     </div>
     <div id="tlabel" class="tlabel">–</div>
   </div>
 
   <div class="sec">
-    <div class="sec-h">Grid</div>
-    <label><input type="checkbox" id="lyrFlows"> Exchange flows <span class="hint">animated</span></label>
+    <div class="sec-h">Grid overlay</div>
+    <label class="chk-row"><input type="checkbox" id="lyrFlows"><span>Exchange flows</span><span class="hint">animated</span></label>
   </div>
 
   <div class="sec">
     <div class="sec-h">MaStR units · Germany</div>
     <div id="mastrBox"><div class="dim">loading layer list…</div></div>
-    <label class="agg"><input type="checkbox" id="lyrStates"> State totals
-      <select id="aggType"></select>
-    </label>
-    <label class="agg">Min. unit size
-      <select id="minMW">
-        <option value="0">all</option>
-        <option value="1">≥ 1 MW</option>
-        <option value="10">≥ 10 MW</option>
-        <option value="20">≥ 20 MW</option>
-        <option value="50">≥ 50 MW</option>
-        <option value="100">≥ 100 MW</option>
-      </select>
-    </label>
+    <div class="ctl-selects">
+      <label class="agg chk-row"><input type="checkbox" id="lyrStates"><span>State totals</span>
+        <select id="aggType"></select>
+      </label>
+      <label class="agg"><span>Min. unit size</span>
+        <select id="minMW">
+          <option value="0">all</option>
+          <option value="1">≥ 1 MW</option>
+          <option value="10" selected>≥ 10 MW</option>
+          <option value="20">≥ 20 MW</option>
+          <option value="50">≥ 50 MW</option>
+          <option value="100">≥ 100 MW</option>
+        </select>
+      </label>
+    </div>
     <div id="svd" class="svd"><div class="dim">loading…</div></div>
   </div>
 </aside>
@@ -74,6 +105,6 @@
 <div id="err" class="hidden"></div>
 
 <script src="/map/vendor/leaflet.js"></script>
-<script src="/map/app.js?v=4"></script><!-- bump ?v= on each app.js change: Cloudflare edge-caches js/css 4h -->
+<script src="/map/app.js?v=5"></script><!-- bump ?v= on each app.js change: Cloudflare edge-caches js/css 4h -->
 </body>
 </html>

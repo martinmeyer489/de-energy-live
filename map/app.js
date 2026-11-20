@@ -193,6 +193,17 @@
   };
   window.__map = map;  window.__S = S;   // debug/testing handles
 
+  /* ---------- sidebar drawer toggle ---------- */
+  const ctlEl = $("ctl"), ctlToggle = $("ctlToggle"), ctlClose = $("ctlClose");
+  function setCtlOpen(open){
+    if(!ctlEl) return;
+    ctlEl.classList.toggle("collapsed", !open);
+    if(ctlToggle) ctlToggle.setAttribute("aria-expanded", String(open));
+  }
+  if(window.innerWidth <= 768) setCtlOpen(false);
+  if(ctlToggle) ctlToggle.addEventListener("click", ()=>setCtlOpen(ctlEl.classList.contains("collapsed")));
+  if(ctlClose) ctlClose.addEventListener("click", ()=>setCtlOpen(false));
+
   /* ---------- time control ---------- */
   function timelineLen(){ return S.mode==="price"&&S.price ? S.price.timeline.length
                         : S.mode[0]==="w" ? 24 : 0; }
@@ -201,6 +212,17 @@
     if (S.mode==="price") S.tIdx=i; else S.hour=i;
     updateTimeUI(); restyleZones();
   }
+  function jumpNow(){
+    if (S.mode==="price" && S.price && S.price.timeline.length){
+      const now=Date.now()/1000; let best=0, bd=1e18;
+      S.price.timeline.forEach((t,i)=>{const dd=Math.abs(t-now);if(dd<bd){bd=dd;best=i;}});
+      setIdx(best);
+    } else if (S.mode[0]==="w") {
+      setIdx(new Date().getUTCHours());
+    }
+  }
+  const nowBtn = $("nowBtn");
+  if(nowBtn) nowBtn.addEventListener("click", jumpNow);
   function updateTimeUI(){
     const n=timelineLen(), s=$("slider");
     s.max=Math.max(0,n-1); s.value=Math.min(curIdx(),n-1||0);
@@ -275,16 +297,23 @@
   }
 
   function sparkline(vals, cur){
-    const w=250,h=40, ok=vals.filter(v=>v!=null&&!isNaN(v));
+    const w=254,h=46, ok=vals.filter(v=>v!=null&&!isNaN(v));
     if(!ok.length) return "";
     const lo=Math.min(...ok),hi=Math.max(...ok);
-    const y=v=>h-4-((v-lo)/((hi-lo)||1))*(h-8);
-    const pts=vals.map((v,i)=>v==null?null:`${(i/(vals.length-1)*w).toFixed(1)},${y(v).toFixed(1)}`)
-      .filter(Boolean).join(" ");
+    const y=v=>h-5-((v-lo)/((hi-lo)||1))*(h-10);
+    const coords=vals.map((v,i)=>v==null?null:[+(i/(vals.length-1)*w).toFixed(1), +y(v).toFixed(1)]).filter(Boolean);
+    const pts=coords.map(([x,yy])=>`${x},${yy}`).join(" ");
+    const area=`${coords[0][0]},${h} ${pts} ${coords[coords.length-1][0]},${h}`;
+    const gid="sg"+Math.random().toString(36).slice(2,7);
     const cx=cur/(vals.length-1)*w;
-    const mk=vals[cur]!=null?`<circle cx="${cx.toFixed(1)}" cy="${y(vals[cur]).toFixed(1)}" r="3" fill="#fff"/>`:"";
-    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin-top:6px">
-      <polyline points="${pts}" fill="none" stroke="#4a90d9" stroke-width="1.5"/>${mk}</svg>`;
+    const mk=vals[cur]!=null?`<circle cx="${cx.toFixed(1)}" cy="${y(vals[cur]).toFixed(1)}" r="3.5" fill="#fff" stroke="#38bdf8" stroke-width="1.5"/>`:"";
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin-top:8px">
+      <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32"/>
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+      </linearGradient></defs>
+      <polygon points="${area}" fill="url(#${gid})"/>
+      <polyline points="${pts}" fill="none" stroke="#38bdf8" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>${mk}</svg>`;
   }
 
   function zonePopup(zid, f, latlng){
@@ -596,6 +625,16 @@
                  mm>0?fetchMastr("battery",0,mm):Promise.resolve(null)])
       .then(([snap,bat,sto,fb])=>{
         const load=snap&&snap.load_mw,bMW=bat.total_mw||0,sMW=sto.total_mw||0;
+        const kpi=$("kpiStrip");
+        if(kpi && snap && load!=null){
+          const ren=snap.renewable_share_pct, co2=snap.co2_intensity_gkwh;
+          const renCls=ren!=null&&ren>=50?" green":"";
+          const co2Cls=co2!=null?(co2<=250?" green":co2>=400?" amber":""):"";
+          kpi.innerHTML=
+            `<span class="kpi" title="Current German grid load"><span class="k">DE Load</span><span class="v">${fmtMW(load)}</span></span>`+
+            (ren!=null?`<span class="kpi${renCls}" title="Renewable share of load"><span class="k">Renewables</span><span class="v">${ren.toFixed(1)}%</span></span>`:"")+
+            (co2!=null?`<span class="kpi${co2Cls}" title="Estimated CO₂ intensity"><span class="k">CO₂</span><span class="v">${Math.round(co2)} g/kWh</span></span>`:"");
+        }
         const head='<div class="svd-h">Storage vs demand</div>';
         if(load==null){box.innerHTML=head+'<div class="dim">live load unavailable</div>';return;}
         const shB=bMW/load*100,shS=sMW/load*100;
@@ -657,8 +696,8 @@
   ensurePrice().then(()=>{
     rebuildZoneLayer();
     const ageMin=Math.round((Date.now()/1000-(S.price.generated_at||0))/60);
-    $("clock").textContent=`⚡ day-ahead prices · updated ${ageMin<1?"just now":ageMin+" min ago"} · `+
-      `${Object.keys(S.price.zones).length} bidding zones · click a zone for details`;
+    $("clock").textContent=`Updated ${ageMin<1?"just now":ageMin+"m ago"} · `+
+      `${Object.keys(S.price.zones).length} zones · click any zone`;
   }).catch(e=>{
     $("err").textContent="Failed to load price data: "+e.message;
     $("err").classList.remove("hidden");
