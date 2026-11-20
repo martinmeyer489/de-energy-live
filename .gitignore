@@ -11,3 +11,4 @@ map/data/data.json
 price/data/
 price/geo_raw.geojson
 .pytest_cache/
+.shots/

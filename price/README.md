@@ -14,7 +14,7 @@ card. `index.html#de` deep-links straight to the German view.
 ## Run
 
 ```bash
-cd electricity-price-map
+cd price
 python3 -m http.server 8321
 # open http://localhost:8321/
 ```

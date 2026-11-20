@@ -4,11 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "de-energy-live"
-version = "0.1.0"
-description = "Real-time electricity supply and demand data for Germany"
+version = "0.2.0"
+description = "Real-time German & European electricity supply, prices, grid flows, and MaStR registry"
 readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = []
+keywords = ["energy", "electricity", "germany", "europe", "mastr", "smard", "energy-charts", "grid"]
+
+[project.urls]
+Homepage = "https://energy.martin-agent.win"
+Repository = "https://github.com/martinmeyer489/de-energy-live"
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.8"]
