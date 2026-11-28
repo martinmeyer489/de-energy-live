@@ -5,6 +5,7 @@
 **Real-time German & European electricity markets, grid flows, and the full 9.7M-unit MaStR power plant & battery registry — in one self-contained Python & Leaflet stack.**
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-energy.martin--agent.win-38bdf8?style=for-the-badge&logo=leaflet&logoColor=white)](https://energy.martin-agent.win)
+[![CI](https://img.shields.io/github/actions/workflow/status/martinmeyer489/de-energy-live/ci.yml?branch=main&style=for-the-badge&label=Tests)](https://github.com/martinmeyer489/de-energy-live/actions)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-34d399?style=for-the-badge&logo=python&logoColor=white)](#quick-start)
 [![Zero Core Deps](https://img.shields.io/badge/Core_Deps-Stdlib_Only-fbbf24?style=for-the-badge)](#architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-94a3b8?style=for-the-badge)](LICENSE)
@@ -125,6 +126,12 @@ de-energy-live/
 ├── Dockerfile & docker-compose.yml
 └── main.py                      # CLI entry point
 ```
+
+### Engineering Deep-Dive
+
+- **Seekable Remote ZIP64 over HTTP Range Requests (`de_energy_live/sources/mastr.py`)** — Rather than downloading the full ~3.3 GB daily Bundesnetzagentur archive, `RemoteZip` reads the final 200 KB (`PK\x05\x06` EOCD) and central directory (`PK\x01\x02` + `0x0001` ZIP64 extra fields) via byte-range requests, fetching only the required XML shards and caching raw deflate streams on disk.
+- **Constant-Memory Streaming Ingestion (9.7M Units on 3.8 GB RAM)** — MaStR shards arrive as multi-gigabyte UTF-16 XML files that would exhaust memory under DOM/ElementTree parsers. The ingestion pipeline streams 4 MB compressed chunks through `zlib` + incremental UTF-16 decoding + flat record boundary scanning into batched SQLite transactions (`mastr.db`), indexed by unit category, Bundesland, postcode, and net capacity (`min_mw`).
+- **Multi-Source Grid Reconciliation & Upstream Caching** — Combines 15-minute Fraunhofer ISE `energy-charts` day-ahead spot prices and physical interconnector flows with official BNetzA `SMARD` realised generation across all four German TSO control areas (converting MWh interval series to instantaneous MW) behind a 55-second in-memory TTL cache so public endpoints stay responsive without hammering upstream APIs.
 
 ---
 
